@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ParamSpec } from "./params";
 import type { ParamHandle } from "./bridge";
+import knobCapUrl from "./assets/knob-fluted-rgba.png";
 
 const SWEEP = 270; // degrees
 const START = -135; // pointer angle at min
@@ -25,6 +26,7 @@ function arcPath(cx: number, cy: number, r: number, a0: number, a1: number): str
 
 export default function Knob({ spec, param }: { spec: ParamSpec; param: ParamHandle }) {
   const [value, setValue] = useState(param.getScaled());
+  const [dragging, setDragging] = useState(false);
   const drag = useRef({ startY: 0, startVal: 0 });
 
   useEffect(() => {
@@ -62,6 +64,7 @@ export default function Knob({ spec, param }: { spec: ParamSpec; param: ParamHan
 
   const onPointerDown = (e: React.PointerEvent) => {
     drag.current = { startY: e.clientY, startVal: value };
+    setDragging(true);
     (e.target as Element).setPointerCapture(e.pointerId);
     param.dragStarted();
   };
@@ -74,7 +77,9 @@ export default function Knob({ spec, param }: { spec: ParamSpec; param: ParamHan
     const moved = toNorm(drag.current.startVal) + (drag.current.startY - e.clientY) / px;
     set(fromNorm(Math.min(1, Math.max(0, moved))), fine);
   };
+  // Also bound to pointercancel, so a stolen pointer ends the host gesture too.
   const onPointerUp = (e: React.PointerEvent) => {
+    setDragging(false);
     (e.target as Element).releasePointerCapture?.(e.pointerId);
     param.dragEnded();
   };
@@ -96,14 +101,16 @@ export default function Knob({ spec, param }: { spec: ParamSpec; param: ParamHan
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [param, spec]);
 
-  // ---- geometry, straight from the mockup ----
+  // ---- geometry, Hybrid V2 fluted knob cap ----
   const s = spec.size;
   const c = s / 2;
   const r = s / 2 - (spec.ringInset ?? 7);
   const small = s < 80;
   const nTicks = small ? 12 : 24;
   const showTicks = spec.ticks ?? true;
-  const gid = `face-${spec.label}`;
+  // the cap fills 98.02 % of its png, the rest is transparent margin
+  const imgSize = (2 * r * 0.87) / 0.9802;
+  const imgPos = c - imgSize / 2;
 
   const ticks = useMemo(() => {
     const out: React.ReactElement[] = [];
@@ -123,34 +130,22 @@ export default function Knob({ spec, param }: { spec: ParamSpec; param: ParamHan
   const norm = toNorm(value);
   const ang = START + norm * SWEEP;
   const from = spec.bipolar ? 0 : START; // bipolar fills from 12 o'clock
-  const [px0, py0] = polar(c, c, r * 0.42, ang);
-  const [px1, py1] = polar(c, c, r * 0.7, ang);
+  const [px0, py0] = polar(c, c, r * 0.36, ang);
+  const [px1, py1] = polar(c, c, r * 0.64, ang);
   const [dx, dy] = polar(c, c, r, 0);
 
   return (
     <div
-      className="knob-unit"
+      className={"knob-unit" + (dragging ? " dragging" : "")}
       id={spec.label}
       ref={rootRef}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
       onDoubleClick={onDoubleClick}
     >
       <svg width={s} height={s} viewBox={`0 0 ${s} ${s}`}>
-        <defs>
-          <radialGradient id={`${gid}-deep`} cx="0.5" cy="0.28" r="0.9">
-            <stop offset="0" stopColor="#2E2921" />
-            <stop offset="0.45" stopColor="#1C1916" />
-            <stop offset="0.85" stopColor="#0E0C0B" />
-            <stop offset="1" stopColor="#080707" />
-          </radialGradient>
-          <linearGradient id={`${gid}-bezel`} x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stopColor="#3A352C" />
-            <stop offset="0.5" stopColor="#15130F" />
-            <stop offset="1" stopColor="#2A261F" />
-          </linearGradient>
-        </defs>
         {ticks}
         <path className="track" d={arcPath(c, c, r, START, START + SWEEP)} strokeWidth={3} />
         <path
@@ -158,10 +153,9 @@ export default function Knob({ spec, param }: { spec: ParamSpec; param: ParamHan
           d={arcPath(c, c, r, Math.min(from, ang), Math.max(from, ang))}
           strokeWidth={3}
         />
-        <circle className="bezel" cx={c} cy={c} r={r * 0.85} fill={`url(#${gid}-bezel)`} strokeWidth={1} />
-        <circle className="face" cx={c} cy={c} r={r * 0.72} fill={`url(#${gid}-deep)`} />
+        <image className="knob-cap" href={knobCapUrl} x={imgPos} y={imgPos} width={imgSize} height={imgSize} />
         {spec.bipolar && <circle className="detent" cx={dx} cy={dy - 4} r={1.6} />}
-        <line className="pointer" x1={px0} y1={py0} x2={px1} y2={py1} strokeWidth={small ? 3 : 4} />
+        <line className="pointer" x1={px0} y1={py0} x2={px1} y2={py1} strokeWidth={small ? 2.8 : 3.5} />
       </svg>
       <div className="knob-value">{spec.fmt(value)}</div>
       <div className="knob-label">{spec.label}</div>
