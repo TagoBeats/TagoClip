@@ -110,7 +110,7 @@ export default function PresetMenu({ names, activeIdx, label, onSelect }: Props)
     <div className="pm" ref={rootRef}>
       <button
         type="button"
-        className={"pm-label" + (open ? " open" : "")}
+        className={"pm-label" + (open ? " open" : "") + (activeIdx < 0 ? " custom" : "")}
         title="Choose preset"
         aria-haspopup="listbox"
         aria-expanded={open}
