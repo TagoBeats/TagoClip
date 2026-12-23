@@ -163,7 +163,7 @@ export default function App() {
           </button>
         </div>
         <div className="header-right">
-          <span className="header-meta">Stereo&nbsp;·&nbsp;V1.2</span>
+          <span className="header-meta">Stereo&nbsp;·&nbsp;V1.3</span>
           <div className="header-mix">
             <Knob spec={PARAMS.mix} param={params.mix} />
           </div>
