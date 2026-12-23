@@ -14,6 +14,23 @@ export interface ParamSpec {
   ringInset?: number; // px between knob edge and value ring, default 7
   ticks?: boolean; // tick ring, off for the tiny header knob
   fmt: (v: number) => string;
+  // For typing a value into the readout (ValueEntry.tsx): the inverse of fmt,
+  // needed only where the readout's unit is not the parameter's own, and the
+  // value "off" stands for.
+  parse?: (n: number) => number;
+  offValue?: number;
+}
+
+// Text to parameter value, or null when it is not a number. Accepts a decimal
+// comma, the UI's own U+2212 minus, a trailing unit and "off" where the knob
+// has such a position. Range and step are the caller's job.
+export function parseEntry(spec: ParamSpec, text: string): number | null {
+  const t = text.trim().toLowerCase().replace(/[\u2212\u2013]/g, "-").replace(",", ".");
+  if (t === "off") return spec.offValue ?? null;
+  const m = /^([+-]?(?:\d+\.?\d*|\.\d+))\s*(?:db|hz|%)?$/.exec(t);
+  if (!m) return null;
+  const n = Number(m[1]);
+  return spec.parse ? spec.parse(n) : n;
 }
 
 // U+2212 minus, exactly like the mockup formatting
@@ -88,6 +105,9 @@ export const PARAMS: Record<string, ParamSpec> = {
     bipolar: false,
     size: 62,
     fmt: (v) => (v < 0.03 ? "OFF" : Math.round(20 * Math.pow(20, v)) + " Hz"),
+    // Hz back to the sweep position. 0 is off, anything else stays above it.
+    parse: (n) => (n <= 0 ? 0 : Math.max(0.03, Math.log(n / 20) / Math.log(20))),
+    offValue: 0,
   },
 };
 

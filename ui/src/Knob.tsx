@@ -5,6 +5,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { ParamSpec } from "./params";
 import type { ParamHandle } from "./bridge";
+import ValueEntry from "./ValueEntry";
 import knobCapUrl from "./assets/knob-fluted-rgba.png";
 
 const SWEEP = 270; // degrees
@@ -27,7 +28,8 @@ function arcPath(cx: number, cy: number, r: number, a0: number, a1: number): str
 export default function Knob({ spec, param }: { spec: ParamSpec; param: ParamHandle }) {
   const [value, setValue] = useState(param.getScaled());
   const [dragging, setDragging] = useState(false);
-  const drag = useRef({ startY: 0, startVal: 0 });
+  const [editing, setEditing] = useState(false);
+  const drag = useRef({ startY: 0, startVal: 0, slack: 0 });
 
   useEffect(() => {
     // re-read on mount: the host pushes real values only after page load
@@ -63,13 +65,18 @@ export default function Knob({ spec, param }: { spec: ParamSpec; param: ParamHan
   const range = spec.max - spec.min;
 
   const onPointerDown = (e: React.PointerEvent) => {
-    drag.current = { startY: e.clientY, startVal: value };
+    // The number can be dragged like the knob but also double clicked, so there
+    // the drag waits for 3 px and a shaky double click changes nothing.
+    const onValue = (e.target as Element).closest(".knob-value") !== null;
+    drag.current = { startY: e.clientY, startVal: value, slack: onValue ? 3 : 0 };
     setDragging(true);
     (e.target as Element).setPointerCapture(e.pointerId);
     param.dragStarted();
   };
   const onPointerMove = (e: React.PointerEvent) => {
     if (!(e.target as Element).hasPointerCapture?.(e.pointerId)) return;
+    if (Math.abs(drag.current.startY - e.clientY) < drag.current.slack) return;
+    drag.current.slack = 0;
     const fine = e.shiftKey;
     const px = fine ? 900 : 220; // pixels for full sweep
     // Drag in knob space, not in value space, so the two halves of a centred
@@ -84,6 +91,15 @@ export default function Knob({ spec, param }: { spec: ParamSpec; param: ParamHan
     param.dragEnded();
   };
   const onDoubleClick = () => set(spec.def, false);
+  const onValueDoubleClick = (e: React.MouseEvent) => {
+    e.stopPropagation(); // the knob's own double click is the reset
+    setEditing(true);
+  };
+  const commitTyped = (v: number) => {
+    param.dragStarted();
+    set(v, true); // unrounded, the 0.01 grid of a drag is too coarse for Hz
+    param.dragEnded();
+  };
 
   const rootRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -157,7 +173,13 @@ export default function Knob({ spec, param }: { spec: ParamSpec; param: ParamHan
         {spec.bipolar && <circle className="detent" cx={dx} cy={dy - 4} r={1.6} />}
         <line className="pointer" x1={px0} y1={py0} x2={px1} y2={py1} strokeWidth={small ? 2.8 : 3.5} />
       </svg>
-      <div className="knob-value">{spec.fmt(value)}</div>
+      <div className="knob-value" onDoubleClick={onValueDoubleClick}>
+        {editing ? (
+          <ValueEntry spec={spec} value={value} onCommit={commitTyped} onClose={() => setEditing(false)} />
+        ) : (
+          spec.fmt(value)
+        )}
+      </div>
       <div className="knob-label">{spec.label}</div>
     </div>
   );
