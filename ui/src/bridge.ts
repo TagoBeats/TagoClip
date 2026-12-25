@@ -122,14 +122,46 @@ export function onLevels(
   return () => window.__JUCE__!.backend.removeEventListener(handle);
 }
 
-// Windows hosts: the WebView2 takes OS keyboard focus on click and swallows
-// every key, so DAW shortcuts (space for play/stop) stop working. The UI has no
-// text input, so hand focus back to the host after each click. Release on
-// pointerup, never pointerdown, so knob drags are untouched. A no-op on macOS.
+// The web view takes OS keyboard focus on click and swallows
+// every key, so DAW shortcuts (space for play/stop) stop working. Hand focus
+// back to the host after each click, except while a value is being typed
+// (ValueEntry), which needs the keys itself. Never while a button is down, so
+// knob drags are untouched. After a click on a number the release waits out the
+// double click time: a release still on its way to the plugin would otherwise
+// take the keyboard from the field that just opened.
+const DOUBLE_CLICK_MS = 600;
+let releaseTimer = 0;
+let pointerDown = false;
+let holdUntil = 0;
+
+function scheduleRelease(): void {
+  window.clearTimeout(releaseTimer);
+  releaseTimer = window.setTimeout(() => {
+    if (pointerDown || document.activeElement instanceof HTMLInputElement) return;
+    void Juce.getNativeFunction("releaseFocus")();
+  }, Math.max(60, holdUntil - performance.now()));
+}
+
+// For a value field that closes: nothing to wait for any more.
+export function releaseFocusSoon(): void {
+  if (!inJuce) return;
+  holdUntil = 0;
+  scheduleRelease();
+}
+
 export function installFocusRelease(): void {
   if (!inJuce) return;
-  const release = () => void Juce.getNativeFunction("releaseFocus")();
-  window.addEventListener("pointerup", release, true);
-  window.addEventListener("pointercancel", release, true);
-  window.addEventListener("focus", release);
+  const up = () => {
+    pointerDown = false;
+    scheduleRelease();
+  };
+  window.addEventListener("pointerdown", (e) => {
+    pointerDown = true;
+    const onNumber = e.target instanceof Element && e.target.closest(".knob-value") !== null;
+    holdUntil = onNumber ? performance.now() + DOUBLE_CLICK_MS : 0;
+    window.clearTimeout(releaseTimer);
+  }, true);
+  window.addEventListener("pointerup", up, true);
+  window.addEventListener("pointercancel", up, true);
+  window.addEventListener("focus", scheduleRelease);
 }

@@ -1,6 +1,10 @@
 #include "PluginEditor.h"
 #include "BinaryData.h"
 
+#if JUCE_MAC
+ #include <objc/message.h>
+#endif
+
 #if JUCE_WINDOWS
  #include <windows.h>
 #endif
@@ -75,8 +79,8 @@ static juce::File webViewDataFolder()
 
 #if JUCE_WINDOWS
 // WebView2 takes Win32 keyboard focus on click and swallows every key, so the
-// host never sees play/stop. The UI has no text input, so after each click it
-// asks us to hand focus back to the editor's own HWND. JUCE forwards the keys
+// host never sees play/stop. After each click, unless a value is being typed,
+// the UI asks us to hand focus back to the editor's own HWND. JUCE forwards the keys
 // it does not handle from there to the host window, the same path every
 // native JUCE editor uses. Only acts while focus sits inside the web view.
 static void releaseWebViewFocus (juce::Component& editor)
@@ -90,6 +94,27 @@ static void releaseWebViewFocus (juce::Component& editor)
         // a click inside the web view, so moving focus unconditionally is safe.
         if (peerWindow != nullptr && GetFocus() != peerWindow)
             SetFocus (peerWindow);
+    }
+}
+#elif JUCE_MAC
+// Same story with WKWebView: after a click it is the window's first responder,
+// so the space bar ends up in the web view and the DAW neither starts nor stops.
+// Hand over to the host's own view around the editor. That is where a native
+// JUCE editor passes on every key it does not use. Not to our own view: JUCE
+// would send the focus straight back to the web view.
+static void releaseWebViewFocus (juce::Component& editor)
+{
+    if (auto* peer = editor.getPeer())
+    {
+        const auto view = (id) peer->getNativeHandle();
+        const auto get = [] (id object, const char* name)
+        {
+            return ((id (*) (id, SEL)) objc_msgSend) (object, sel_registerName (name));
+        };
+
+        if (const auto window = get (view, "window"))
+            ((signed char (*) (id, SEL, id)) objc_msgSend) (window, sel_registerName ("makeFirstResponder:"),
+                                                            get (view, "superview"));
     }
 }
 #endif
@@ -114,11 +139,7 @@ TagoClipEditor::TagoClipEditor (TagoClipProcessor& p)
                                         [this] (const juce::Array<juce::var>&,
                                                 juce::WebBrowserComponent::NativeFunctionCompletion done)
                                         {
-#if JUCE_WINDOWS
                                             releaseWebViewFocus (*this);
-#else
-                                            (void) this;
-#endif
                                             done (juce::var());
                                         })
                    .withOptionsFrom (driveRelay)

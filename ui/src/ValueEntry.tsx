@@ -2,6 +2,7 @@
 // Enter applies, Escape or clicking elsewhere leaves the value alone.
 
 import { useEffect, useRef, useState } from "react";
+import { releaseFocusSoon } from "./bridge";
 import { parseEntry, type ParamSpec } from "./params";
 
 export default function ValueEntry({
@@ -23,6 +24,8 @@ export default function ValueEntry({
   useEffect(() => {
     ref.current?.focus();
     ref.current?.select();
+    // Closing the field gives the keyboard back to the DAW.
+    return releaseFocusSoon;
   }, []);
 
   const onKeyDown = (e: React.KeyboardEvent) => {
