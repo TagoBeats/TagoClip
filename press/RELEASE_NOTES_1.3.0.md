@@ -10,6 +10,11 @@ A new look, and you can type in exact values.
   Enter. Escape or a click anywhere else keeps the old one. Double-clicking the
   knob itself still resets it.
 
+## Fixed
+
+- **macOS: the space bar reaches your DAW again.** After a click in the plugin,
+  play and stop used to need an extra click in the DAW first.
+
 ## Install
 
 - **macOS 11+:** open the `.dmg`, run the `.pkg` inside and pick the formats you
